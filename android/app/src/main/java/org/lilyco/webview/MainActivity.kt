@@ -225,9 +225,21 @@ class MainActivity : ComponentActivity() {
    settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
    webViewClient=object:WebViewClient(){
     override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest)=!allows(manifest,request.url.toString())
-    override fun onReceivedError(view:WebView,request:WebResourceRequest,e:WebResourceError){if(request.isForMainFrame)error=true}
+    override fun onReceivedError(view:WebView,request:WebResourceRequest,e:WebResourceError){
+     if(request.isForMainFrame)error=true
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","资源读取失败：${request.url.path} · ${e.errorCode}")
+    }
+    override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","HTTP ${response.statusCode} · ${request.url.path}")
+    }
    }
-   webChromeClient=object:WebChromeClient(){override fun onProgressChanged(view:WebView,p:Int){progress=p}}
+   webChromeClient=object:WebChromeClient(){
+    override fun onProgressChanged(view:WebView,p:Int){progress=p}
+    override fun onConsoleMessage(message:ConsoleMessage):Boolean {
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"JS","${message.messageLevel()} · line ${message.lineNumber()} · ${message.message()}")
+     return true
+    }
+   }
    if(validate(manifest)) loadUrl(app.url) else error=true
   } }
   DisposableEffect(web){onDispose{web.stopLoading();web.destroy()}}
