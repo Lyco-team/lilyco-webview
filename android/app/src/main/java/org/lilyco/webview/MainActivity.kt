@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
     if("Yuzu Engine".contains(query,true)) item {
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
-      Text("Android ARM64 · GitHub Release · 2.3 MB")
+      Text("Android ARM64 · 内核 "+YuzuInstaller.version(this@MainActivity))
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
       TextButton(onClick={showLogs=true}) { Text("诊断与日志") }
       if(showLogs) {
@@ -160,10 +160,10 @@ class MainActivity : ComponentActivity() {
       OutlinedButton(enabled=!yuzuBusy,onClick={
        yuzuBusy=true
        Thread {
-        val result=runCatching { YuzuInstaller.checkRelease() }
-        runOnUiThread { yuzuBusy=false; yuzuMessage=result.getOrElse { "检查更新失败："+it.javaClass.simpleName } }
+        val result=runCatching { YuzuInstaller.checkAndUpdate(this@MainActivity) }
+        runOnUiThread { yuzuBusy=false; yuzuInstalled=YuzuInstaller.installed(this@MainActivity); yuzuMessage=result.getOrElse { "检查更新失败："+(it.message ?: it.javaClass.simpleName) } }
        }.start()
-      }) { Text("检查内核更新") }
+      }) { Text("检查并更新内核") }
       Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
@@ -185,7 +185,13 @@ class MainActivity : ComponentActivity() {
           }; false
          }.getOrDefault(false)
          Diagnostics.record(this@MainActivity,"Kernel","HTTP readiness: $ready")
-         runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else { stopService(android.content.Intent(this@MainActivity,KernelService::class.java)); yuzuMessage="内核启动失败" } }
+         if(ready) YuzuInstaller.confirmLaunch(this@MainActivity)
+         runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else {
+          stopService(android.content.Intent(this@MainActivity,KernelService::class.java))
+          val restored=runCatching { YuzuInstaller.rollback(this@MainActivity) }.getOrDefault(false)
+          yuzuInstalled=YuzuInstaller.installed(this@MainActivity)
+          yuzuMessage=if(restored) "启动失败，已恢复上一个内核，请重新启动" else "内核启动失败"
+         } }
         }.start()
        }
       }) { Text(if(yuzuBusy) "处理中…" else if(yuzuInstalled) "启动" else "下载") }
