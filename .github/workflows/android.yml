@@ -27,14 +27,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs
-          key: jni-v1-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**', 'scripts/build-android-native.sh', '.github/workflows/android.yml') }}
+          key: jni-v2-rust1.95.0-ndk28.2.13676358-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**', 'vendor/**', '.cargo/**', 'scripts/build-android-native.sh') }}
       - uses: dtolnay/rust-toolchain@1.95.0
         if: steps.native.outputs.cache-hit != 'true'
         with:
           targets: aarch64-linux-android,x86_64-linux-android
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
@@ -58,6 +55,7 @@ jobs:
           path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           key: ndk-${{ runner.os }}-28.2.13676358
       - name: Install missing SDK packages
+        shell: bash
         run: |
           packages=()
           test -f "$ANDROID_HOME/platforms/android-36/android.jar" || packages+=("platforms;android-36")
@@ -68,6 +66,11 @@ jobs:
           if (( ${#packages[@]} )); then sdkmanager "${packages[@]}"; fi
       - run: scripts/build-android-native.sh
         if: steps.native.outputs.cache-hit != 'true'
+      - name: Verify native artifacts
+        run: |
+          test -s android/app/src/main/jniLibs/arm64-v8a/liblilyco_webview_android.so
+          test -s android/app/src/main/jniLibs/x86_64/liblilyco_webview_android.so
+          echo "JNI cache hit: ${{ steps.native.outputs.cache-hit }}"
       - run: python3 scripts/generate-theme.py && git diff --exit-code
       - run: gradle -p android assembleDebug lintDebug --build-cache --parallel --configuration-cache
       - uses: actions/upload-artifact@v4
