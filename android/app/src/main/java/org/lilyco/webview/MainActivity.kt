@@ -85,7 +85,19 @@ class MainActivity : ComponentActivity() {
   }
   val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), onResult=importFiles)
   var showLocalFiles by remember { mutableStateOf(false) }
+  val storageRoot=android.os.Environment.getExternalStorageDirectory().canonicalFile
+  var localDirectory by remember { mutableStateOf(storageRoot) }
   var localFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+  var directoryError by remember { mutableStateOf(false) }
+  fun browse(directory:java.io.File) {
+   val target=runCatching { directory.canonicalFile }.getOrNull() ?: return
+   if(target!=storageRoot && !target.path.startsWith(storageRoot.path+java.io.File.separator)) return
+   localDirectory=target
+   val entries=runCatching { target.listFiles() }.getOrNull()
+   directoryError=entries==null
+   localFiles=entries?.filter { it.isDirectory || (it.isFile && (it.extension.equals("apk",true)||it.extension.equals("xp3",true))) }
+    ?.sortedWith(compareBy<java.io.File> { !it.isDirectory }.thenBy { it.name.lowercase() }) ?: emptyList()
+  }
   val storageSettings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
    Diagnostics.record(this,"Storage","全部文件访问："+(android.os.Build.VERSION.SDK_INT>=30 && android.os.Environment.isExternalStorageManager()))
   }
@@ -121,15 +133,20 @@ class MainActivity : ComponentActivity() {
          if(!android.os.Environment.isExternalStorageManager()) {
           storageSettings.launch(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,android.net.Uri.parse("package:"+packageName)))
          } else {
-          val directory=android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-          localFiles=directory.listFiles()?.filter { it.isFile && (it.extension.equals("apk",true)||it.extension.equals("xp3",true)) }?.sortedBy { it.name } ?: emptyList()
+          browse(localDirectory)
           showLocalFiles=true
          }
-        }) { Text("本地 Download 导入 / 存储授权") }
-        if(showLocalFiles) AlertDialog(onDismissRequest={showLocalFiles=false},title={Text("Download 游戏文件")},
+        }) { Text("本地文件导入 / 存储授权") }
+        if(showLocalFiles) AlertDialog(onDismissRequest={showLocalFiles=false},title={Text("选择游戏文件")},
          text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
-          if(localFiles.isEmpty()) Text("Download 根目录没有 APK 或 XP3 文件")
-          localFiles.forEach { file -> TextButton(onClick={showLocalFiles=false; importFiles(listOf(android.net.Uri.fromFile(file)))}) { Text(file.name) } }
+          Text(localDirectory.path.removePrefix(storageRoot.path).ifEmpty { "/" })
+          if(localDirectory!=storageRoot) TextButton(onClick={browse(localDirectory.parentFile ?: storageRoot)}) { Text("↑ 上一级") }
+          if(directoryError) Text("无法访问此目录，请通过 QQ 另存到共享存储")
+          else if(localFiles.isEmpty()) Text("此目录没有子目录或 APK / XP3 文件")
+          localFiles.forEach { file -> TextButton(onClick={
+           if(file.isDirectory) browse(file)
+           else { showLocalFiles=false; importFiles(listOf(android.net.Uri.fromFile(file))) }
+          }) { Text(if(file.isDirectory) "📁 "+file.name else file.name+" · "+(file.length()/1048576)+" MB") } }
          }},confirmButton={TextButton(onClick={showLocalFiles=false}) { Text("关闭") }})
        }
 
