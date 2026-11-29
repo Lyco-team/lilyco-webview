@@ -15,7 +15,7 @@ public class MainActivity extends Activity {
  WebView web;
  android.content.SharedPreferences registry;
  @Override public void onCreate(Bundle b){super.onCreate(b);registry=getSharedPreferences("apps",MODE_PRIVATE); showManager();}
- String manifest(String id,String name,String url){return "id = "+JSONObject.quote(id)+"\nname = "+JSONObject.quote(name)+"\nentry = "+JSONObject.quote(url)+"\nwidth = 1280\nheight = 800\n";}
+ String manifest(String id,String name,String url){return "id = "+JSONObject.quote(id)+"\nname = "+JSONObject.quote(name).replace("\\/","/")+"\nentry = "+JSONObject.quote(url).replace("\\/","/")+"\nwidth = 1280\nheight = 800\n";}
  void showManager(){
   if(web!=null){web.destroy();web=null;}
   ScrollView scroll=new ScrollView(this);layout=new LinearLayout(this);layout.setOrientation(1);layout.setPadding(24,64,24,24);scroll.addView(layout);setContentView(scroll);
