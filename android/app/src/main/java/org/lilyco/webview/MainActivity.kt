@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
       yuzuMessage=when {
        result.isFailure -> "导入失败："+(result.exceptionOrNull()?.message ?: result.exceptionOrNull()?.javaClass?.simpleName)
        imported==null || games.none { it.id==imported.id } -> "导入异常：游戏未登记，请检查存储空间"
-       else -> "游戏导入完成："+imported.name
+       else -> "游戏导入完成："+imported.name+" · "+imported.engine.label
       }
      }
     }.start()
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
    localDirectory=target
    val entries=runCatching { target.listFiles() }.getOrNull()
    directoryError=entries==null
-   localFiles=entries?.filter { it.isDirectory || (it.isFile && (it.extension.equals("apk",true)||it.extension.equals("xp3",true))) }
+   localFiles=entries?.filter { it.isDirectory || (it.isFile && (it.extension.equals("apk",true)||it.extension.equals("xp3",true)||it.extension.equals("zip",true))) }
     ?.sortedWith(compareBy<java.io.File> { !it.isDirectory }.thenBy { it.name.lowercase() }) ?: emptyList()
   }
   val storageSettings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -115,10 +115,10 @@ class MainActivity : ComponentActivity() {
    LazyVerticalGrid(columns=GridCells.Adaptive(LilycoLayout.layout_cardMin),modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=LilycoLayout.spacing_medium),verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
     item(span={GridItemSpan(maxLineSpan)}) { Column { Text("应用中心",style=MaterialTheme.typography.headlineMedium); Text("${apps.size} 个已注册应用 · 原生 WebView",color=MaterialTheme.colorScheme.onSurfaceVariant) } }
     item(span={GridItemSpan(maxLineSpan)}) { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索应用")},singleLine=true) }
-    if("Yuzu Engine".contains(query,true)) item {
+    if("游戏中心 Yuzu Engine RenPy ONScripter RPG Maker".contains(query,true) || games.any { it.name.contains(query,true) }) item {
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-      Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
-      Text("Android ARM64 · 内核 "+YuzuInstaller.version(this@MainActivity))
+      Text("游戏中心",style=MaterialTheme.typography.titleLarge)
+      Text("Yuzu · Android ARM64 · 内核 "+YuzuInstaller.version(this@MainActivity))
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
       TextButton(onClick={Diagnostics.collectKernelExits(this@MainActivity); showLogs=true}) { Text("诊断与日志") }
       if(showLogs) {
@@ -131,8 +131,8 @@ class MainActivity : ComponentActivity() {
         }) { Text("复制日志") }},
         dismissButton={TextButton(onClick={showLogs=false}) { Text("关闭") }})
       }
-      if(yuzuInstalled) {
-       OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入 APK / XP3") }
+      run {
+       OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入游戏 APK / ZIP / XP3") }
        if(android.os.Build.VERSION.SDK_INT>=30) {
         OutlinedButton(enabled=!yuzuBusy,onClick={
          if(!android.os.Environment.isExternalStorageManager()) {
@@ -156,9 +156,15 @@ class MainActivity : ComponentActivity() {
        }
 
        Text("游戏库 · ${games.size} 个游戏")
-       if(games.isEmpty()) Text("暂无可启动游戏，请导入含 XP3 资源的 APK 或 XP3 文件。")
+       if(games.isEmpty()) Text("暂无游戏，请导入 APK / ZIP / XP3。")
        games.forEach { game ->
-        Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
+        Row {
+         RadioButton(selected=gameId==game.id,onClick={gameId=game.id})
+         Column(Modifier.padding(top=8.dp)) {
+          Text(game.name)
+          Text(game.engine.label + if(!game.engine.playable) " · 已导入，待接入运行内核" else if(game.engine.web && android.os.Build.VERSION.SDK_INT<28) " · 需要 Android 9+" else " · 运行支持预览",style=MaterialTheme.typography.bodySmall)
+         }
+        }
        }
       }
       OutlinedButton(enabled=!yuzuBusy,onClick={
@@ -168,9 +174,15 @@ class MainActivity : ComponentActivity() {
         runOnUiThread { yuzuBusy=false; yuzuInstalled=YuzuInstaller.installed(this@MainActivity); yuzuMessage=result.getOrElse { "检查更新失败："+(it.message ?: it.javaClass.simpleName) } }
        }.start()
       }) { Text("检查并更新内核") }
-      Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
+      val currentGame=games.firstOrNull { it.id==gameId }
+      val isWebGame=currentGame?.engine?.web==true
+      val canStart=currentGame?.engine==GameEngine.KIRIKIRI || (isWebGame && android.os.Build.VERSION.SDK_INT>=28)
+      Button(enabled=!yuzuBusy && (canStart || (currentGame==null && !yuzuInstalled)),onClick={
        yuzuBusy=true; yuzuMessage=""
-       if(!yuzuInstalled) Thread {
+       if(isWebGame) {
+        startActivity(android.content.Intent(this@MainActivity,WebGameActivity::class.java).putExtra("game",gameId))
+        yuzuBusy=false
+       } else if(!yuzuInstalled) Thread {
         Diagnostics.record(this@MainActivity,"Kernel","开始下载内核")
         val result=runCatching { YuzuInstaller.install(this@MainActivity) }
         Diagnostics.record(this@MainActivity,"Kernel",result.fold({"安装成功"},{"安装失败：${it.javaClass.simpleName}: ${it.message}"}))
@@ -200,7 +212,7 @@ class MainActivity : ComponentActivity() {
          } }
         }.start()
        }
-      }) { Text(if(yuzuBusy) "处理中…" else if(yuzuInstalled) "启动" else "下载") }
+      }) { Text(if(yuzuBusy) "处理中…" else if(isWebGame) "启动 RPG Maker" else if(currentGame?.engine?.playable==false) "待接入内核" else if(yuzuInstalled) "启动 Yuzu" else "下载 Yuzu 内核") }
      } }
     }
     if(apps.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("添加 HTTPS 或本机 HTTP 应用，随时启动。")}} }
