@@ -75,7 +75,7 @@ jobs:
           test -s android/app/src/main/jniLibs/x86_64/liblilyco_webview_android.so
           echo "JNI cache hit: ${{ steps.native.outputs.cache-hit }}"
       - run: python3 scripts/generate-theme.py && git diff --exit-code
-      - run: gradle -p android assembleDebug lintDebug --build-cache --parallel --configuration-cache
+      - run: gradle -p android assembleDebug testDebugUnitTest lintDebug --build-cache --parallel --configuration-cache
       - uses: actions/upload-artifact@v4
         with:
           name: lilyco-webview-android-debug

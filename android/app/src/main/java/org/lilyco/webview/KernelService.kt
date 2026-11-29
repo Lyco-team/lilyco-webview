@@ -19,6 +19,7 @@ class KernelService : Service() {
         val root = File(filesDir, "yuzu")
         val game = intent?.getStringExtra("game") ?: run { stopSelf(startId); return START_NOT_STICKY }
         if (!game.matches(Regex("[a-f0-9-]{36}"))) { stopSelf(startId); return START_NOT_STICKY }
+        if(GameImporter.list(this).none { it.id==game && it.engine==GameEngine.KIRIKIRI }) { stopSelf(startId); return START_NOT_STICKY }
         val gameData = File(filesDir, "games/$game/data")
         if (!gameData.isDirectory) { stopSelf(startId); return START_NOT_STICKY }
         Thread {
