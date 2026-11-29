@@ -157,6 +157,13 @@ class MainActivity : ComponentActivity() {
         Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
        }
       }
+      OutlinedButton(enabled=!yuzuBusy,onClick={
+       yuzuBusy=true
+       Thread {
+        val result=runCatching { YuzuInstaller.checkRelease() }
+        runOnUiThread { yuzuBusy=false; yuzuMessage=result.getOrElse { "检查更新失败："+it.javaClass.simpleName } }
+       }.start()
+      }) { Text("检查内核更新") }
       Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
