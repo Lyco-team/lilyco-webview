@@ -56,13 +56,23 @@ class MainActivity : ComponentActivity() {
   var yuzuBusy by remember { mutableStateOf(false) }
   var yuzuMessage by remember { mutableStateOf("") }
   var games by remember { mutableStateOf(GameImporter.list(this)) }
-  var gameId by rememberSaveable { mutableStateOf<String?>(null) }
+  var gameId by rememberSaveable { mutableStateOf<String?>(games.firstOrNull()?.id) }
   val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
    if(uris.isNotEmpty()) {
     yuzuBusy=true
     Thread {
      val result=runCatching { GameImporter.import(this,uris) }
-     runOnUiThread { yuzuBusy=false; games=GameImporter.list(this); gameId=result.getOrNull()?.id ?: gameId; yuzuMessage=result.exceptionOrNull()?.message ?: "游戏导入完成" }
+     runOnUiThread {
+      yuzuBusy=false
+      games=GameImporter.list(this)
+      val imported=result.getOrNull()
+      gameId=games.firstOrNull { it.id==imported?.id }?.id ?: games.firstOrNull()?.id
+      yuzuMessage=when {
+       result.isFailure -> "导入失败："+(result.exceptionOrNull()?.message ?: result.exceptionOrNull()?.javaClass?.simpleName)
+       imported==null || games.none { it.id==imported.id } -> "导入异常：游戏未登记，请检查存储空间"
+       else -> "游戏导入完成："+imported.name
+      }
+     }
     }.start()
    }
   }
@@ -81,6 +91,8 @@ class MainActivity : ComponentActivity() {
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
       if(yuzuInstalled) {
        OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入 APK / XP3") }
+       Text("游戏库 · ${games.size} 个游戏")
+       if(games.isEmpty()) Text("暂无可启动游戏，请导入含 XP3 资源的 APK 或 XP3 文件。")
        games.forEach { game ->
         Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
        }
