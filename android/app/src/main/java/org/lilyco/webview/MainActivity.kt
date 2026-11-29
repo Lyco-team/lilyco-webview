@@ -65,9 +65,10 @@ class MainActivity : ComponentActivity() {
      Diagnostics.record(this,"Import",if(grant.isSuccess) "持久读取授权成功" else "持久授权不可用：${grant.exceptionOrNull()?.javaClass?.simpleName}")
     }
     yuzuBusy=true
+    yuzuMessage="正在准备导入…"
     Thread {
      Diagnostics.record(this,"Import","开始导入：${uris.size} 个文件")
-     val result=runCatching { GameImporter.import(this,uris) }
+     val result=runCatching { GameImporter.import(this,uris) { message -> runOnUiThread { yuzuMessage=message } } }
      Diagnostics.record(this,"Import",result.fold({ "导入成功" },{ "失败：${it.javaClass.simpleName}: ${it.message}" }))
      runOnUiThread {
       yuzuBusy=false
@@ -139,10 +140,10 @@ class MainActivity : ComponentActivity() {
         }) { Text("本地文件导入 / 存储授权") }
         if(showLocalFiles) AlertDialog(onDismissRequest={showLocalFiles=false},title={Text("选择游戏文件")},
          text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
-          Text(localDirectory.path.removePrefix(storageRoot.path).ifEmpty { "/" })
+          Text(localDirectory.path)
           if(localDirectory!=storageRoot) TextButton(onClick={browse(localDirectory.parentFile ?: storageRoot)}) { Text("↑ 上一级") }
           if(directoryError) Text("无法访问此目录，请通过 QQ 另存到共享存储")
-          else if(localFiles.isEmpty()) Text("此目录没有子目录或 APK / XP3 文件")
+          else if(localFiles.isEmpty()) Text("此目录没有子目录或 APK / XP3 文件。若来自应用分身，请先移动到当前用户共享存储。")
           localFiles.forEach { file -> TextButton(onClick={
            if(file.isDirectory) browse(file)
            else { showLocalFiles=false; importFiles(listOf(android.net.Uri.fromFile(file))) }
