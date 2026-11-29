@@ -32,6 +32,9 @@ jobs:
         if: steps.native.outputs.cache-hit != 'true'
         with:
           targets: aarch64-linux-android,x86_64-linux-android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
