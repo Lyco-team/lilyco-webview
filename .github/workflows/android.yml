@@ -1,5 +1,15 @@
 name: Android
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    tags: ['v*']
+    branches: ['**']
+    paths: ['android/**', 'crates/core/**', 'crates/android-jni/**', 'Cargo.toml', 'Cargo.lock', 'design-system/**', 'scripts/generate-theme.py', 'scripts/build-android-native.sh', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'crates/core/**', 'crates/android-jni/**', 'Cargo.toml', 'Cargo.lock', 'design-system/**', 'scripts/generate-theme.py', 'scripts/build-android-native.sh', '.github/workflows/android.yml']
+  workflow_dispatch:
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 permissions:
   contents: read
 jobs:
@@ -20,10 +30,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-ndk28
+          workspaces: |
+            . -> target/android-arm64-v8a
+            . -> target/android-x86_64
+      - name: Check preinstalled NDK
+        id: ndk
+        run: |
+          if test -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache@v4
+        if: steps.ndk.outputs.present != 'true'
+        with:
+          path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          key: ndk-${{ runner.os }}-28.2.13676358
+      - name: Install missing SDK packages
+        run: |
+          packages=()
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" || packages+=("platforms;android-36")
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" || packages+=("build-tools;36.0.0")
+          test -x "$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" || packages+=("ndk;28.2.13676358")
+          if (( ${#packages[@]} )); then sdkmanager "${packages[@]}"; fi
       - run: scripts/build-android-native.sh
       - run: python3 scripts/generate-theme.py && git diff --exit-code
-      - run: gradle -p android assembleDebug lintDebug --no-daemon
+      - run: gradle -p android assembleDebug lintDebug --build-cache --parallel --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: lilyco-webview-android-debug
