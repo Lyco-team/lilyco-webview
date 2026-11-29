@@ -14,14 +14,14 @@ object GameImporter {
         ?.filter { it.isDirectory && File(it,"name").isFile && File(it,"data").isDirectory }
         ?.map { Game(it.name, File(it,"name").readText()) }?.sortedBy { it.name } ?: emptyList()
     fun import(context: Context, uris: List<Uri>): Game {
-        require(uris.isNotEmpty())
+        require(uris.isNotEmpty()) { "未选择文件" }
         val id=UUID.randomUUID().toString()
         val root=File(context.filesDir,"games").apply { mkdirs() }
         val stage=File(root,".stage-$id")
-        val data=File(stage,"data").apply { check(mkdirs()) }
+        val data=File(stage,"data").apply { check(mkdirs()) { "无法创建游戏暂存目录" } }
         var total=0L
         fun copy(input: InputStream, name: String) {
-            require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name.endsWith(".xp3",true))
+            require(name.matches(Regex("[A-Za-z0-9_.-]+")) && name.endsWith(".xp3",true)) { "不支持的 XP3 文件名: $name" }
             val dest=File(data,name)
             require(!dest.exists()) { "重复资源: $name" }
             dest.outputStream().use { out ->
@@ -34,7 +34,7 @@ object GameImporter {
         try {
             for(uri in uris) {
                 val filename=name(uri)
-                context.contentResolver.openInputStream(uri)!!.use { input ->
+                checkNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选文件" }.use { input ->
                     if(filename.endsWith(".xp3",true)) copy(input,filename)
                     else ZipInputStream(input.buffered()).use { zip ->
                         while(true) {
@@ -48,7 +48,7 @@ object GameImporter {
             require(data.listFiles()?.isNotEmpty()==true) { "未找到 XP3 游戏资源" }
             val title=name(uris.first()).substringBeforeLast('.')
             File(stage,"name").writeText(title)
-            check(stage.renameTo(File(root,id)))
+            check(stage.renameTo(File(root,id))) { "无法保存游戏目录" }
             return Game(id,title)
         } finally { stage.deleteRecursively() }
     }

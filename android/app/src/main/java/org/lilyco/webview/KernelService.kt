@@ -23,8 +23,12 @@ class KernelService : Service() {
         if (!gameData.isDirectory) { stopSelf(startId); return START_NOT_STICKY }
         Thread {
             try {
-                runKernel(File(root, "libyuzu_server.so").absolutePath,
+                Diagnostics.record(this,"Kernel","启动原生内核")
+                val code = runKernel(File(root, "libyuzu_server.so").absolutePath,
                     gameData.absolutePath, File(root, "web").absolutePath, 4302)
+                Diagnostics.record(this,"Kernel","原生内核退出码：$code")
+            } catch (e: Exception) {
+                Diagnostics.record(this,"Kernel","启动异常：${e.javaClass.simpleName}")
             } finally { stopSelf(startId) }
         }.start()
         return START_NOT_STICKY
