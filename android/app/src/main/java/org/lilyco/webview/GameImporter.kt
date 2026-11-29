@@ -14,6 +14,12 @@ object GameImporter {
         ?.filter { it.isDirectory && File(it,"name").isFile && File(it,"data").isDirectory }
         ?.map { Game(it.name, File(it,"name").readText()) }?.sortedBy { it.name } ?: emptyList()
     private fun openSource(context: Context, uri: Uri): InputStream {
+        if(uri.scheme=="file") {
+            check(android.os.Build.VERSION.SDK_INT>=30 && android.os.Environment.isExternalStorageManager()) { "未授予本地文件访问权限" }
+            val file=File(requireNotNull(uri.path))
+            Diagnostics.record(context,"Import","本地文件读取，大小：${file.length()}")
+            return file.inputStream()
+        }
         val resolver = context.contentResolver
         Diagnostics.record(context, "Import", "文件提供器：${uri.authority ?: uri.scheme}")
         val stream = runCatching { resolver.openInputStream(uri) }
@@ -44,7 +50,7 @@ object GameImporter {
             }
             dest.inputStream().use { require(it.read()==88 && it.read()==80 && it.read()==51 && it.read()==13) { "无效 XP3: $name" } }
         }
-        fun name(uri:Uri):String = context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null } ?: "game"
+        fun name(uri:Uri):String = if(uri.scheme=="file") File(requireNotNull(uri.path)).name else context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else null } ?: "game"
         try {
             for(uri in uris) {
                 val filename=name(uri)
