@@ -58,8 +58,12 @@ class MainActivity : ComponentActivity() {
   var yuzuMessage by remember { mutableStateOf("") }
   var games by remember { mutableStateOf(GameImporter.list(this)) }
   var gameId by rememberSaveable { mutableStateOf<String?>(games.firstOrNull()?.id) }
-  val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+  val importFiles: (List<android.net.Uri>) -> Unit = { uris ->
    if(uris.isNotEmpty()) {
+    uris.filter { it.scheme=="content" }.forEach { uri ->
+     val grant=runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+     Diagnostics.record(this,"Import",if(grant.isSuccess) "持久读取授权成功" else "持久授权不可用：${grant.exceptionOrNull()?.javaClass?.simpleName}")
+    }
     yuzuBusy=true
     Thread {
      Diagnostics.record(this,"Import","开始导入：${uris.size} 个文件")
@@ -79,6 +83,13 @@ class MainActivity : ComponentActivity() {
     }.start()
    }
   }
+  val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), onResult=importFiles)
+  var showLocalFiles by remember { mutableStateOf(false) }
+  var localFiles by remember { mutableStateOf<List<java.io.File>>(emptyList()) }
+  val storageSettings=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+   Diagnostics.record(this,"Storage","全部文件访问："+(android.os.Build.VERSION.SDK_INT>=30 && android.os.Environment.isExternalStorageManager()))
+  }
+
   val yuzu=App("org.lilyco.yuzu","Yuzu Engine","http://127.0.0.1:4302")
   val selected=if(selectedId==yuzu.id) yuzu else apps.find { it.id==selectedId }
   if(selected!=null) { Runtime(selected){if(selected.id==yuzu.id) stopService(android.content.Intent(this@MainActivity,KernelService::class.java)); selectedId=null}; return }
@@ -105,6 +116,23 @@ class MainActivity : ComponentActivity() {
       }
       if(yuzuInstalled) {
        OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入 APK / XP3") }
+       if(android.os.Build.VERSION.SDK_INT>=30) {
+        OutlinedButton(enabled=!yuzuBusy,onClick={
+         if(!android.os.Environment.isExternalStorageManager()) {
+          storageSettings.launch(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,android.net.Uri.parse("package:"+packageName)))
+         } else {
+          val directory=android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+          localFiles=directory.listFiles()?.filter { it.isFile && (it.extension.equals("apk",true)||it.extension.equals("xp3",true)) }?.sortedBy { it.name } ?: emptyList()
+          showLocalFiles=true
+         }
+        }) { Text("本地 Download 导入 / 存储授权") }
+        if(showLocalFiles) AlertDialog(onDismissRequest={showLocalFiles=false},title={Text("Download 游戏文件")},
+         text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
+          if(localFiles.isEmpty()) Text("Download 根目录没有 APK 或 XP3 文件")
+          localFiles.forEach { file -> TextButton(onClick={showLocalFiles=false; importFiles(listOf(android.net.Uri.fromFile(file)))}) { Text(file.name) } }
+         }},confirmButton={TextButton(onClick={showLocalFiles=false}) { Text("关闭") }})
+       }
+
        Text("游戏库 · ${games.size} 个游戏")
        if(games.isEmpty()) Text("暂无可启动游戏，请导入含 XP3 资源的 APK 或 XP3 文件。")
        games.forEach { game ->
