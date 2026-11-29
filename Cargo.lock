@@ -1052,6 +1052,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lilyco-webview-android"
+version = "0.1.0"
+dependencies = [
+ "jni",
+ "lilyco-webview-core",
+]
+
+[[package]]
 name = "lilyco-webview-app"
 version = "0.1.0"
 dependencies = [
