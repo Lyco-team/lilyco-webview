@@ -1,0 +1,32 @@
+package org.lilyco.webview
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+// Dedicated process: stopping the service terminates the blocking native runtime.
+class KernelService : Service() {
+    companion object {
+        init { System.loadLibrary("lilyco_webview_android") }
+        @JvmStatic external fun runKernel(library: String, data: String, web: String, port: Int): Int
+    }
+    private val running = AtomicBoolean(false)
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!running.compareAndSet(false, true)) return START_NOT_STICKY
+        val root = File(filesDir, "yuzu")
+        Thread {
+            try {
+                runKernel(File(root, "libyuzu_server.so").absolutePath,
+                    File(root, "data").absolutePath, File(root, "web").absolutePath, 4302)
+            } finally { stopSelf(startId) }
+        }.start()
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() {
+        super.onDestroy()
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+}
