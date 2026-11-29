@@ -1,3 +1,4 @@
+pub mod capi;
 use serde::{Deserialize, Serialize};
 use url::Url;
 #[derive(Debug, Clone, Serialize, Deserialize)]
