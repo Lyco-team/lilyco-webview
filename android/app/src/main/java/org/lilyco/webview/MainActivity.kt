@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
   var gameId by rememberSaveable { mutableStateOf<String?>(games.firstOrNull()?.id) }
   val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
    if(uris.isNotEmpty()) {
+    uris.forEach { uri ->
+     val grant=runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+     Diagnostics.record(this,"Import",if(grant.isSuccess) "持久读取授权成功" else "持久授权不可用：${grant.exceptionOrNull()?.javaClass?.simpleName}")
+    }
     yuzuBusy=true
     Thread {
      Diagnostics.record(this,"Import","开始导入：${uris.size} 个文件")
