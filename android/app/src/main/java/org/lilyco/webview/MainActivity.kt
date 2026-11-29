@@ -54,15 +54,28 @@ class MainActivity : ComponentActivity() {
   var add by rememberSaveable { mutableStateOf(false) }
   var yuzuInstalled by remember { mutableStateOf(YuzuInstaller.installed(this)) }
   var yuzuBusy by remember { mutableStateOf(false) }
+  var showLogs by remember { mutableStateOf(false) }
   var yuzuMessage by remember { mutableStateOf("") }
   var games by remember { mutableStateOf(GameImporter.list(this)) }
-  var gameId by rememberSaveable { mutableStateOf<String?>(null) }
+  var gameId by rememberSaveable { mutableStateOf<String?>(games.firstOrNull()?.id) }
   val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
    if(uris.isNotEmpty()) {
     yuzuBusy=true
     Thread {
+     Diagnostics.record(this,"Import","开始导入：${uris.size} 个文件")
      val result=runCatching { GameImporter.import(this,uris) }
-     runOnUiThread { yuzuBusy=false; games=GameImporter.list(this); gameId=result.getOrNull()?.id ?: gameId; yuzuMessage=result.exceptionOrNull()?.message ?: "游戏导入完成" }
+     Diagnostics.record(this,"Import",result.fold({ "导入成功" },{ "失败：${it.javaClass.simpleName}: ${it.message}" }))
+     runOnUiThread {
+      yuzuBusy=false
+      games=GameImporter.list(this)
+      val imported=result.getOrNull()
+      gameId=games.firstOrNull { it.id==imported?.id }?.id ?: games.firstOrNull()?.id
+      yuzuMessage=when {
+       result.isFailure -> "导入失败："+(result.exceptionOrNull()?.message ?: result.exceptionOrNull()?.javaClass?.simpleName)
+       imported==null || games.none { it.id==imported.id } -> "导入异常：游戏未登记，请检查存储空间"
+       else -> "游戏导入完成："+imported.name
+      }
+     }
     }.start()
    }
   }
@@ -79,8 +92,21 @@ class MainActivity : ComponentActivity() {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
       Text("Android ARM64 · GitHub Release · 2.3 MB")
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
+      TextButton(onClick={showLogs=true}) { Text("诊断与日志") }
+      if(showLogs) {
+       val logs=Diagnostics.read(this@MainActivity)
+       AlertDialog(onDismissRequest={showLogs=false},title={Text("诊断与日志")},
+        text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) { Text(logs) }},
+        confirmButton={TextButton(onClick={
+         val clipboard=getSystemService(android.content.ClipboardManager::class.java)
+         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Lilyco diagnostics",logs))
+        }) { Text("复制日志") }},
+        dismissButton={TextButton(onClick={showLogs=false}) { Text("关闭") }})
+      }
       if(yuzuInstalled) {
        OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入 APK / XP3") }
+       Text("游戏库 · ${games.size} 个游戏")
+       if(games.isEmpty()) Text("暂无可启动游戏，请导入含 XP3 资源的 APK 或 XP3 文件。")
        games.forEach { game ->
         Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
        }
@@ -88,7 +114,9 @@ class MainActivity : ComponentActivity() {
       Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
+        Diagnostics.record(this@MainActivity,"Kernel","开始下载内核")
         val result=runCatching { YuzuInstaller.install(this@MainActivity) }
+        Diagnostics.record(this@MainActivity,"Kernel",result.fold({"安装成功"},{"安装失败：${it.javaClass.simpleName}: ${it.message}"}))
         runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
        }.start()
        else {
@@ -103,6 +131,7 @@ class MainActivity : ComponentActivity() {
            Thread.sleep(250)
           }; false
          }.getOrDefault(false)
+         Diagnostics.record(this@MainActivity,"Kernel","HTTP readiness: $ready")
          runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else { stopService(android.content.Intent(this@MainActivity,KernelService::class.java)); yuzuMessage="内核启动失败" } }
         }.start()
        }
