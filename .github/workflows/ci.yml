@@ -2,9 +2,10 @@ name: CI
 on:
   push:
     tags: ['v*']
-    branches: ['**']
+    branches: ['main']
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'vendor/**', 'include/**', 'tests/**', 'scripts/test-capi.sh', 'apps/**', '.github/workflows/ci.yml']
   pull_request:
+    branches: [main, dev]
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'vendor/**', 'include/**', 'tests/**', 'scripts/test-capi.sh', 'apps/**', '.github/workflows/ci.yml']
   workflow_dispatch:
 concurrency:
