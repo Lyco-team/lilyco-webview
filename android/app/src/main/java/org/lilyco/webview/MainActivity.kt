@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
   }
   val yuzu=App("org.lilyco.yuzu","Yuzu Engine","http://127.0.0.1:4302")
   val selected=if(selectedId==yuzu.id) yuzu else apps.find { it.id==selectedId }
-  if(selected!=null) { Runtime(selected){if(selected.id==yuzu.id) stopService(android.content.Intent(this,KernelService::class.java)); selectedId=null}; return }
+  if(selected!=null) { Runtime(selected){if(selected.id==yuzu.id) stopService(android.content.Intent(this@MainActivity,KernelService::class.java)); selectedId=null}; return }
   Scaffold(topBar={ LargeTopAppBar(title={Text("Lilyco WebView")}) },
    floatingActionButton={ ExtendedFloatingActionButton(onClick={add=true}) { Text("+  添加应用") } }) { padding ->
    LazyVerticalGrid(columns=GridCells.Adaptive(LilycoLayout.layout_cardMin),modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=LilycoLayout.spacing_medium),verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
@@ -88,11 +88,11 @@ class MainActivity : ComponentActivity() {
       Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
-        val result=runCatching { YuzuInstaller.install(this) }
+        val result=runCatching { YuzuInstaller.install(this@MainActivity) }
         runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
        }.start()
        else {
-        startService(android.content.Intent(this,KernelService::class.java).putExtra("game",gameId))
+        startService(android.content.Intent(this@MainActivity,KernelService::class.java).putExtra("game",gameId))
         Thread {
          val ready=runCatching {
           repeat(40) {
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
            Thread.sleep(250)
           }; false
          }.getOrDefault(false)
-         runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else { stopService(android.content.Intent(this,KernelService::class.java)); yuzuMessage="内核启动失败" } }
+         runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else { stopService(android.content.Intent(this@MainActivity,KernelService::class.java)); yuzuMessage="内核启动失败" } }
         }.start()
        }
       }) { Text(if(yuzuBusy) "处理中…" else if(yuzuInstalled) "启动" else "下载") }
