@@ -248,8 +248,10 @@ class MainActivity : ComponentActivity() {
     override fun onPageFinished(view:WebView,url:String) {
      if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","页面加载完成 · ${view.width}×${view.height}px")
     }
+    @android.annotation.TargetApi(26)
     override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean {
      if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","渲染进程退出 · crash=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()}")
+     (view.parent as? android.view.ViewGroup)?.removeView(view)
      rendererGone=true
      return true
     }
