@@ -15,12 +15,14 @@ jobs:
         with:
           targets: aarch64-linux-android,x86_64-linux-android
       - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
-      - run: cargo install cargo-ndk --locked --version 3.5.4
-      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" cargo ndk -t arm64-v8a -t x86_64 -p 24 -o android/app/src/main/jniLibs build --locked --release -p lilyco-webview-android
+      - run: scripts/build-android-native.sh
+      - run: python3 scripts/generate-theme.py && git diff --exit-code
       - run: gradle -p android assembleDebug lintDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:

@@ -8,8 +8,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,10 +39,7 @@ class MainActivity : ComponentActivity() {
   enableEdgeToEdge()
   setContent {
    val dark = isSystemInDarkTheme()
-   val context = LocalContext.current
-   val colors = if(android.os.Build.VERSION.SDK_INT >= 31) {
-    if(dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-   } else if(dark) darkColorScheme() else lightColorScheme()
+   val colors = if(dark) LilycoDark else LilycoLight
    MaterialTheme(colorScheme=colors) { Manager() }
   }
  }
@@ -55,10 +54,10 @@ class MainActivity : ComponentActivity() {
   if(selected!=null) { Runtime(selected){selectedId=null}; return }
   Scaffold(topBar={ LargeTopAppBar(title={Text("Lilyco WebView")}) },
    floatingActionButton={ ExtendedFloatingActionButton(onClick={add=true}) { Text("+  添加应用") } }) { padding ->
-   LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
-    item { Text("应用中心",style=MaterialTheme.typography.headlineMedium); Text("${apps.size} 个已注册应用 · 原生 WebView",color=MaterialTheme.colorScheme.onSurfaceVariant) }
-    item { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索应用")},singleLine=true) }
-    if(apps.isEmpty()) item { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("添加 HTTPS 或本机 HTTP 应用，随时启动。")}} }
+   LazyVerticalGrid(columns=GridCells.Adaptive(LilycoLayout.layout_cardMin),modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=LilycoLayout.spacing_medium),verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
+    item(span={GridItemSpan(maxLineSpan)}) { Column { Text("应用中心",style=MaterialTheme.typography.headlineMedium); Text("${apps.size} 个已注册应用 · 原生 WebView",color=MaterialTheme.colorScheme.onSurfaceVariant) } }
+    item(span={GridItemSpan(maxLineSpan)}) { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索应用")},singleLine=true) }
+    if(apps.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("添加 HTTPS 或本机 HTTP 应用，随时启动。")}} }
     items(apps.filter { it.name.contains(query,true)||it.id.contains(query,true) },key={it.id}) { app ->
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
       Text(app.name,style=MaterialTheme.typography.titleLarge)
