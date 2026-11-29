@@ -7,8 +7,8 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 object YuzuInstaller {
-    private const val source = "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview/yuzu-android-arm64-abi1.zip"
-    private const val digest = "ff052190a3010ddead325e209bc39b8d8d2c05022b9a534a385832836ddeb157"
+    private const val source = "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview-r2/yuzu-android-arm64-abi1-r2.zip"
+    private const val digest = "a206af4233ed20d06a79755f1e142cad8f9ab45f672079e98466737299920e71"
     fun installed(context: Context): Boolean = File(context.filesDir, "yuzu/ready").readTextOrNull() == digest
     private fun File.readTextOrNull() = if (isFile) readText() else null
     @Synchronized fun install(context: Context) {
@@ -43,14 +43,20 @@ object YuzuInstaller {
                     zip.closeEntry()
                 }
             }
-            check(File(stage,"libyuzu_server.so").isFile && File(stage,"web/index.html").isFile)
+            check(listOf("libyuzu_server.so","web/index.html","web/main.js","web/cache.mjs","web/pkg/yuzu_wasm.js","web/pkg/yuzu_wasm_bg.wasm").all { File(stage,it).isFile }) { "内核资源不完整" }
             check(File(stage,"libyuzu_server.so").setReadOnly())
             archive.delete()
             File(stage,"data").mkdirs()
             File(stage,"ready").writeText(digest)
             val root=File(context.filesDir,"yuzu")
-            check(!root.exists()) { "已有安装，请先备份数据" }
-            check(stage.renameTo(root))
+            val backup=File(context.filesDir,"yuzu-backup")
+            check(!backup.exists()) { "存在旧内核备份，请先检查" }
+            if(root.exists()) check(root.renameTo(backup)) { "无法备份旧内核" }
+            if(!stage.renameTo(root)) {
+                if(backup.exists()) check(backup.renameTo(root)) { "内核恢复失败" }
+                error("无法安装新内核")
+            }
+            backup.deleteRecursively()
         } finally { stage.deleteRecursively() }
     }
 }
