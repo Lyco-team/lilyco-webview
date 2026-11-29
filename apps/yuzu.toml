@@ -1,0 +1,5 @@
+id = "com.lilyco.yuzu"
+name = "Yuzu"
+entry = "http://127.0.0.1:4302"
+width = 1280
+height = 800

@@ -1,0 +1,9 @@
+[package]
+name = "lilyco-webview-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[dependencies]
+lilyco-webview-core = { path = "../core" }
+tao = "0.37"
+wry = "0.57"
