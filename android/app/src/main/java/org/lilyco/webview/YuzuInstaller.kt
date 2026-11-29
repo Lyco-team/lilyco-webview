@@ -7,8 +7,8 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 object YuzuInstaller {
-    private const val source = "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview-r2/yuzu-android-arm64-abi1-r2.zip"
-    private const val digest = "a206af4233ed20d06a79755f1e142cad8f9ab45f672079e98466737299920e71"
+    private const val source = "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview-r3/yuzu-android-arm64-abi1-r3.zip"
+    private const val digest = "5fdf1238fb777b4d6895ef561e8ca940d9700560b34ba38e6b06ebddedc12b82"
     // Discovery is informational: remote metadata alone cannot authorize native code.
     fun checkRelease(): String {
         val conn=URL("https://api.github.com/repos/lilyco-42/yuzu-engine/releases?per_page=30").openConnection().apply {
@@ -25,7 +25,7 @@ object YuzuInstaller {
             for(j in 0 until assets.length()) {
                 val asset=assets.getJSONObject(j)
                 if(!asset.optString("name").matches(Regex("yuzu-android-arm64-abi1(-r[0-9]+)?[.]zip"))) continue
-                return if(tag=="android-abi1-preview-r2") "当前支持的内核：$tag"
+                return if(tag=="android-abi1-preview-r3") "当前支持的内核：$tag"
                 else "发现内核 $tag；需可信版本清单授权后才能安装"
             }
         }

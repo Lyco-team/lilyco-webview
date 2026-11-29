@@ -10,8 +10,8 @@ android {
   applicationId 'org.lilyco.webview'
   minSdk 24
   targetSdk 36
-  versionCode 9
-  versionName '0.1.0-alpha.9'
+  versionCode 10
+  versionName '0.1.0-alpha.10'
  }
  buildFeatures { compose true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
