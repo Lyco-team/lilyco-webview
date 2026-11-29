@@ -17,10 +17,14 @@ class KernelService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!running.compareAndSet(false, true)) return START_NOT_STICKY
         val root = File(filesDir, "yuzu")
+        val game = intent?.getStringExtra("game") ?: run { stopSelf(startId); return START_NOT_STICKY }
+        if (!game.matches(Regex("[a-f0-9-]{36}"))) { stopSelf(startId); return START_NOT_STICKY }
+        val gameData = File(filesDir, "games/$game/data")
+        if (!gameData.isDirectory) { stopSelf(startId); return START_NOT_STICKY }
         Thread {
             try {
                 runKernel(File(root, "libyuzu_server.so").absolutePath,
-                    File(root, "data").absolutePath, File(root, "web").absolutePath, 4302)
+                    gameData.absolutePath, File(root, "web").absolutePath, 4302)
             } finally { stopSelf(startId) }
         }.start()
         return START_NOT_STICKY

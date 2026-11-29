@@ -3,6 +3,8 @@ package org.lilyco.webview
 import android.os.Bundle
 import android.webkit.*
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
@@ -53,6 +55,17 @@ class MainActivity : ComponentActivity() {
   var yuzuInstalled by remember { mutableStateOf(YuzuInstaller.installed(this)) }
   var yuzuBusy by remember { mutableStateOf(false) }
   var yuzuMessage by remember { mutableStateOf("") }
+  var games by remember { mutableStateOf(GameImporter.list(this)) }
+  var gameId by rememberSaveable { mutableStateOf<String?>(null) }
+  val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+   if(uris.isNotEmpty()) {
+    yuzuBusy=true
+    Thread {
+     val result=runCatching { GameImporter.import(this,uris) }
+     runOnUiThread { yuzuBusy=false; games=GameImporter.list(this); gameId=result.getOrNull()?.id ?: gameId; yuzuMessage=result.exceptionOrNull()?.message ?: "游戏导入完成" }
+    }.start()
+   }
+  }
   val yuzu=App("org.lilyco.yuzu","Yuzu Engine","http://127.0.0.1:4302")
   val selected=if(selectedId==yuzu.id) yuzu else apps.find { it.id==selectedId }
   if(selected!=null) { Runtime(selected){if(selected.id==yuzu.id) stopService(android.content.Intent(this,KernelService::class.java)); selectedId=null}; return }
@@ -66,14 +79,20 @@ class MainActivity : ComponentActivity() {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
       Text("Android ARM64 · GitHub Release · 2.3 MB")
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
-      Button(enabled=!yuzuBusy,onClick={
+      if(yuzuInstalled) {
+       OutlinedButton(enabled=!yuzuBusy,onClick={importer.launch(arrayOf("*/*"))}) { Text("导入 APK / XP3") }
+       games.forEach { game ->
+        Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
+       }
+      }
+      Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
         val result=runCatching { YuzuInstaller.install(this) }
         runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
        }.start()
        else {
-        startService(android.content.Intent(this,KernelService::class.java))
+        startService(android.content.Intent(this,KernelService::class.java).putExtra("game",gameId))
         Thread {
          val ready=runCatching {
           repeat(40) {
