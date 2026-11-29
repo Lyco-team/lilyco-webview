@@ -50,13 +50,46 @@ class MainActivity : ComponentActivity() {
   var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
   var query by rememberSaveable { mutableStateOf("") }
   var add by rememberSaveable { mutableStateOf(false) }
-  val selected=apps.find { it.id==selectedId }
-  if(selected!=null) { Runtime(selected){selectedId=null}; return }
+  var yuzuInstalled by remember { mutableStateOf(YuzuInstaller.installed(this)) }
+  var yuzuBusy by remember { mutableStateOf(false) }
+  var yuzuMessage by remember { mutableStateOf("") }
+  val yuzu=App("org.lilyco.yuzu","Yuzu Engine","http://127.0.0.1:4302")
+  val selected=if(selectedId==yuzu.id) yuzu else apps.find { it.id==selectedId }
+  if(selected!=null) { Runtime(selected){if(selected.id==yuzu.id) stopService(android.content.Intent(this,KernelService::class.java)); selectedId=null}; return }
   Scaffold(topBar={ LargeTopAppBar(title={Text("Lilyco WebView")}) },
    floatingActionButton={ ExtendedFloatingActionButton(onClick={add=true}) { Text("+  添加应用") } }) { padding ->
    LazyVerticalGrid(columns=GridCells.Adaptive(LilycoLayout.layout_cardMin),modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=LilycoLayout.spacing_medium),verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
     item(span={GridItemSpan(maxLineSpan)}) { Column { Text("应用中心",style=MaterialTheme.typography.headlineMedium); Text("${apps.size} 个已注册应用 · 原生 WebView",color=MaterialTheme.colorScheme.onSurfaceVariant) } }
     item(span={GridItemSpan(maxLineSpan)}) { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索应用")},singleLine=true) }
+    if("Yuzu Engine".contains(query,true)) item {
+     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+      Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
+      Text("Android ARM64 · GitHub Release · 2.3 MB")
+      if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
+      Button(enabled=!yuzuBusy,onClick={
+       yuzuBusy=true; yuzuMessage=""
+       if(!yuzuInstalled) Thread {
+        val result=runCatching { YuzuInstaller.install(this) }
+        runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
+       }.start()
+       else {
+        startService(android.content.Intent(this,KernelService::class.java))
+        Thread {
+         val ready=runCatching {
+          repeat(40) {
+           try { val c=java.net.URL(yuzu.url).openConnection() as java.net.HttpURLConnection; c.connectTimeout=300; c.readTimeout=300
+            val ok=try { c.responseCode==200 } finally { c.disconnect() }
+            if(ok) return@runCatching true
+           } catch(_:Exception) {}
+           Thread.sleep(250)
+          }; false
+         }.getOrDefault(false)
+         runOnUiThread { yuzuBusy=false; if(ready) selectedId=yuzu.id else { stopService(android.content.Intent(this,KernelService::class.java)); yuzuMessage="内核启动失败" } }
+        }.start()
+       }
+      }) { Text(if(yuzuBusy) "处理中…" else if(yuzuInstalled) "启动" else "下载") }
+     } }
+    }
     if(apps.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("添加 HTTPS 或本机 HTTP 应用，随时启动。")}} }
     items(apps.filter { it.name.contains(query,true)||it.id.contains(query,true) },key={it.id}) { app ->
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
