@@ -23,7 +23,8 @@ class KernelService : Service() {
         if (!gameData.isDirectory) { stopSelf(startId); return START_NOT_STICKY }
         Thread {
             try {
-                Diagnostics.record(this,"Kernel","启动原生内核")
+                val runtime=Runtime.getRuntime()
+                Diagnostics.record(this,"Kernel","启动原生内核 · heap=${runtime.totalMemory()/1048576}MB max=${runtime.maxMemory()/1048576}MB")
                 val code = runKernel(File(root, "libyuzu_server.so").absolutePath,
                     gameData.absolutePath, File(root, "web").absolutePath, 4302)
                 Diagnostics.record(this,"Kernel","原生内核退出码：$code")
@@ -34,6 +35,7 @@ class KernelService : Service() {
         return START_NOT_STICKY
     }
     override fun onDestroy() {
+        Diagnostics.record(this,"Kernel","服务主动停止")
         super.onDestroy()
         android.os.Process.killProcess(android.os.Process.myPid())
     }

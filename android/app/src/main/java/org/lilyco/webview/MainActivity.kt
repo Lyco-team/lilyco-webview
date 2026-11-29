@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
   enableEdgeToEdge()
+  Thread {
+   Diagnostics.record(this,"Session","APK ${packageManager.getPackageInfo(packageName,0).versionName} Android ${android.os.Build.VERSION.SDK_INT} ABI ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+   Diagnostics.collectKernelExits(this)
+  }.start()
   setContent {
    val dark = isSystemInDarkTheme()
    val colors = if(dark) LilycoDark else LilycoLight
@@ -116,7 +120,7 @@ class MainActivity : ComponentActivity() {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
       Text("Android ARM64 · 内核 "+YuzuInstaller.version(this@MainActivity))
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
-      TextButton(onClick={showLogs=true}) { Text("诊断与日志") }
+      TextButton(onClick={Diagnostics.collectKernelExits(this@MainActivity); showLogs=true}) { Text("诊断与日志") }
       if(showLogs) {
        val logs=Diagnostics.read(this@MainActivity)
        AlertDialog(onDismissRequest={showLogs=false},title={Text("诊断与日志")},
@@ -173,6 +177,8 @@ class MainActivity : ComponentActivity() {
         runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
        }.start()
        else {
+        Diagnostics.collectKernelExits(this@MainActivity)
+        Diagnostics.record(this@MainActivity,"Session","启动游戏 · 内核 "+YuzuInstaller.version(this@MainActivity))
         startService(android.content.Intent(this@MainActivity,KernelService::class.java).putExtra("game",gameId))
         Thread {
          val ready=runCatching {
@@ -232,18 +238,29 @@ class MainActivity : ComponentActivity() {
   var progress by remember { mutableIntStateOf(0) }
   var error by remember { mutableStateOf(false) }
   var immersive by rememberSaveable { mutableStateOf(false) }
-  val web=remember(app.id) { WebView(context).apply {
+  var rendererGone by remember { mutableStateOf(false) }
+  val web=if(rendererGone) null else remember(app.id) { WebView(context).apply {
    settings.javaScriptEnabled=true; settings.domStorageEnabled=true
    settings.allowFileAccess=false; settings.allowContentAccess=false
    settings.mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW
    webViewClient=object:WebViewClient(){
     override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest)=!allows(manifest,request.url.toString())
+    override fun onPageFinished(view:WebView,url:String) {
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","页面加载完成 · ${view.width}×${view.height}px")
+    }
+    @android.annotation.TargetApi(26)
+    override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean {
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","渲染进程退出 · crash=${detail.didCrash()} priority=${detail.rendererPriorityAtExit()}")
+     (view.parent as? android.view.ViewGroup)?.removeView(view)
+     rendererGone=true
+     return true
+    }
     override fun onReceivedError(view:WebView,request:WebResourceRequest,e:WebResourceError){
      if(request.isForMainFrame)error=true
-     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","资源读取失败：${request.url.path} · ${e.errorCode}")
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","资源读取失败：${request.url.path}?${request.url.encodedQuery.orEmpty()} · ${e.errorCode} ${e.description}")
     }
     override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
-     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","HTTP ${response.statusCode} · ${request.url.path}")
+     if(app.id=="org.lilyco.yuzu") Diagnostics.record(context,"WebView","HTTP ${response.statusCode} · ${request.url.path}?${request.url.encodedQuery.orEmpty()}")
     }
    }
    webChromeClient=object:WebChromeClient(){
@@ -255,13 +272,14 @@ class MainActivity : ComponentActivity() {
    }
    if(validate(manifest)) loadUrl(app.url) else error=true
   } }
-  DisposableEffect(web){onDispose{web.stopLoading();web.destroy()}}
-  BackHandler { if(immersive) immersive=false else if(web.canGoBack()) web.goBack() else close() }
-  Scaffold(topBar={if(!immersive) TopAppBar(title={Text(app.name)},navigationIcon={TextButton(onClick=close){Text("返回")}},actions={TextButton(onClick={immersive=true}){Text("全屏")};TextButton(onClick={error=false;web.reload()}){Text("刷新")}})}) { padding ->
+  DisposableEffect(web){onDispose{web?.let { runCatching { it.destroy() } }}}
+  BackHandler { if(immersive) immersive=false else if(web?.canGoBack()==true) web.goBack() else close() }
+  Scaffold(topBar={if(!immersive) TopAppBar(title={Text(app.name)},navigationIcon={TextButton(onClick=close){Text("返回")}},actions={TextButton(onClick={immersive=true}){Text("全屏")};TextButton(onClick={error=false;if(rendererGone) rendererGone=false else web?.reload()}){Text("刷新")}})}) { padding ->
    Column(Modifier.fillMaxSize().padding(padding)){
     if(progress<100) LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
-    if(error) TextButton(onClick={error=false;web.reload()}){Text("页面加载失败，点击重试")}
-    AndroidView(factory={web},modifier=Modifier.weight(1f).fillMaxWidth())
+    if(error) TextButton(onClick={error=false;if(rendererGone) rendererGone=false else web?.reload()}){Text("页面加载失败，点击重试")}
+    if(rendererGone) TextButton(onClick={rendererGone=false;error=false;progress=0}) { Text("渲染进程已退出，点击重新加载") }
+    if(web!=null) AndroidView(factory={web},modifier=Modifier.weight(1f).fillMaxWidth())
    }
   }
  }
