@@ -11,6 +11,7 @@ class KernelService : Service() {
     companion object {
         init { System.loadLibrary("lilyco_webview_android") }
         @JvmStatic external fun runKernel(library: String, data: String, web: String, port: Int): Int
+        @JvmStatic external fun runRgss3Kernel(library: String, gameDir: String, outJson: String): Int
     }
     private val running = AtomicBoolean(false)
     override fun onBind(intent: Intent?): IBinder? = null
