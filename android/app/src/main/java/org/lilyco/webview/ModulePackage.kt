@@ -20,13 +20,19 @@ data class ModuleSpec(
 }
 
 object ModuleCatalog {
-    val yuzu = ModuleSpec(
+    val yuzuLegacy = ModuleSpec(
         "yuzu", "android-abi1-preview",
         "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview/yuzu-android-arm64-abi1.zip",
         "ff052190a3010ddead325e209bc39b8d8d2c05022b9a534a385832836ddeb157",
         "arm64-v8a", "libyuzu_server.so"
     )
-    val all = listOf(yuzu)
+    val yuzu = ModuleSpec(
+        "yuzu", "android-abi1-preview-r5",
+        "https://github.com/lilyco-42/yuzu-engine/releases/download/android-abi1-preview-r5/yuzu-android-arm64-abi1-r5.zip",
+        "344ed3c3a7b386aee97d88fd9ad225186f5e92d6d41cb2a8a7cc2de3082db67f",
+        "arm64-v8a", "libyuzu_server.so"
+    )
+    val all = listOf(yuzu, yuzuLegacy)
 }
 
 /** Private, versioned module store. Game files live separately and are never replaced. */

@@ -16,16 +16,18 @@ Native Kotlin/Compose host with shared Rust JNI validation and local app registr
 ## Downloadable rendering modules (Android)
 
 The host-pinned module catalog defines module ID, version, platform ABI, download URL,
-SHA-256, native library and WebView entry. Yuzu ABI1 is the first adapter.
+SHA-256, native library and WebView entry. Yuzu ABI1 is the first adapter. The catalog pins r5 and retains the initial ABI1 release for compatibility.
 Choose **Download** or **Import offline module package** with the official
-`yuzu-android-arm64-abi1.zip` release asset. Both paths enforce the same digest.
+`yuzu-android-arm64-abi1-r5.zip` release asset. Existing initial ABI1 installs can update to r5 and switch back without deleting game resources. Both paths enforce the same digest.
 Packages are staged and installed in `files/modules/<id>/<version>/`; existing
 verified legacy Yuzu installs are still recognized. Game imports remain separate.
 The runtime uses a native on-device resource backend and WebAssembly frontend,
 served through device-local loopback HTTP; this is not remote rendering.
 Native downloaded code is intended for direct distribution, not a claim of
 Google Play policy compliance. Only catalog-pinned releases can be installed.
-Desktop module supervision, WASM-only modules, catalog updates and other native
+Desktop module supervision, WASM-only modules, remote catalog updates and other native
 ABIs are not yet implemented.
 
 Regression test: `scripts/test-modules.sh /path/to/yuzu-android-arm64-abi1.zip` (JDK and Kotlin compiler required).
+
+For non-destructive side-by-side host testing, use `gradle -p android assembleDebug -PsideBySide` and install the resulting `org.lilyco.webview.test` APK. x86_64 hosts can run the WebView shell but cannot load the current ARM64 Yuzu library, even when the device advertises translated ARM ABIs.

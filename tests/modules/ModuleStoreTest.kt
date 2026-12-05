@@ -10,8 +10,8 @@ fun main(args: Array<String>) {
     val base = java.nio.file.Files.createTempDirectory("module-test").toFile()
     try {
         val store = ModuleStore(base)
-        val spec = ModuleCatalog.yuzu
         val real = File(args.single())
+        val spec = if(real.name.contains("-r5")) ModuleCatalog.yuzu else ModuleCatalog.yuzuLegacy
         check(runCatching { store.install(spec, byteArrayOf(1,2,3).inputStream()) }.isFailure)
         check(!store.root(spec).exists())
         val installed = real.inputStream().use { store.install(spec, it) }

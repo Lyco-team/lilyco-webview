@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
   var query by rememberSaveable { mutableStateOf("") }
   var add by rememberSaveable { mutableStateOf(false) }
   var yuzuInstalled by remember { mutableStateOf(YuzuInstaller.installed(this)) }
+  var activeModule by remember { mutableStateOf(YuzuInstaller.activeVersion(this)) }
   var yuzuBusy by remember { mutableStateOf(false) }
   var showLogs by remember { mutableStateOf(false) }
   var yuzuMessage by remember { mutableStateOf("") }
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
      }
      runOnUiThread {
       yuzuBusy=false; yuzuInstalled=YuzuInstaller.installed(this@MainActivity)
+      activeModule=YuzuInstaller.activeVersion(this@MainActivity)
       yuzuMessage=result.exceptionOrNull()?.message ?: "离线模块安装完成"
      }
     }.start()
@@ -139,7 +141,28 @@ class MainActivity : ComponentActivity() {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
       Text("本机渲染模块 · Android ARM64 · 2.3 MB")
       Text("安装后离线运行 · 无需电脑、Waydroid 或局域网")
-      if(!yuzuInstalled) OutlinedButton(enabled=!yuzuBusy,onClick={moduleImporter.launch(arrayOf("*/*"))}) { Text("导入离线模块包") }
+      Text(activeModule ?: "尚未安装")
+      if(!YuzuInstaller.supported()) Text("此设备当前仅支持 WebView 宿主，Yuzu 原生模块需要 ARM64。")
+      if(!YuzuInstaller.latestInstalled(this@MainActivity)) {
+       OutlinedButton(enabled=!yuzuBusy && YuzuInstaller.supported(),onClick={moduleImporter.launch(arrayOf("*/*"))}) { Text("导入离线模块包 r5") }
+       if(yuzuInstalled) OutlinedButton(enabled=!yuzuBusy && YuzuInstaller.supported(),onClick={
+        yuzuBusy=true
+        Thread {
+         val result=runCatching { YuzuInstaller.install(this@MainActivity) }
+         runOnUiThread {
+          yuzuBusy=false
+          activeModule=YuzuInstaller.activeVersion(this@MainActivity)
+          yuzuMessage=result.exceptionOrNull()?.message ?: "更新完成"
+         }
+        }.start()
+       }) { Text("更新模块至 r5") }
+      } else if(YuzuInstaller.previousInstalled(this@MainActivity)) {
+       OutlinedButton(enabled=!yuzuBusy,onClick={
+        if(activeModule==ModuleCatalog.yuzu.version) YuzuInstaller.usePrevious(this@MainActivity)
+        else YuzuInstaller.useLatest(this@MainActivity)
+        activeModule=YuzuInstaller.activeVersion(this@MainActivity)
+       }) { Text(if(activeModule==ModuleCatalog.yuzu.version) "切回旧版" else "切回 r5") }
+      }
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
       TextButton(onClick={showLogs=true}) { Text("诊断与日志") }
       if(showLogs) {
@@ -182,13 +205,13 @@ class MainActivity : ComponentActivity() {
         Row { RadioButton(selected=gameId==game.id,onClick={gameId=game.id}); Text(game.name,Modifier.padding(top=12.dp)) }
        }
       }
-      Button(enabled=!yuzuBusy && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
+      Button(enabled=!yuzuBusy && YuzuInstaller.supported() && (!yuzuInstalled || games.any { it.id==gameId }),onClick={
        yuzuBusy=true; yuzuMessage=""
        if(!yuzuInstalled) Thread {
         Diagnostics.record(this@MainActivity,"Kernel","开始下载内核")
         val result=runCatching { YuzuInstaller.install(this@MainActivity) }
         Diagnostics.record(this@MainActivity,"Kernel",result.fold({"安装成功"},{"安装失败：${it.javaClass.simpleName}: ${it.message}"}))
-        runOnUiThread { yuzuBusy=false; yuzuInstalled=result.isSuccess; yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
+        runOnUiThread { yuzuBusy=false; yuzuInstalled=YuzuInstaller.installed(this@MainActivity); activeModule=YuzuInstaller.activeVersion(this@MainActivity); yuzuMessage=result.exceptionOrNull()?.message ?: "安装完成" }
        }.start()
        else {
         startService(android.content.Intent(this@MainActivity,KernelService::class.java).putExtra("game",gameId))
