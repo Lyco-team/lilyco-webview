@@ -7,6 +7,7 @@ pub struct Manifest {
     pub id: String,
     pub name: String,
     pub entry: String,
+    pub companion: Option<String>,
     pub width: u32,
     pub height: u32,
 }
@@ -38,22 +39,45 @@ impl Manifest {
         {
             return Err("invalid entry".into());
         }
-        if u.scheme() == "http"
-            && !matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-        {
+        if u.scheme() == "http" && !loopback(&u) {
             return Err("HTTP requires loopback".into());
+        }
+        if let Some(companion) = &m.companion {
+            let target = Url::parse(companion).map_err(|e| e.to_string())?;
+            if !loopback(&u)
+                || !loopback(&target)
+                || target.scheme() != "http"
+                || !target.username().is_empty()
+                || target.password().is_some()
+                || target.path() != "/"
+                || target.query().is_some()
+                || target.fragment().is_some()
+                || u.origin() == target.origin()
+            {
+                return Err("companion must be a distinct loopback HTTP origin".into());
+            }
         }
         Ok(m)
     }
     pub fn allows_navigation(&self, target: &str) -> bool {
-        match (Url::parse(&self.entry), Url::parse(target)) {
-            (Ok(a), Ok(b)) => {
-                a.origin() == b.origin() && b.username().is_empty() && b.password().is_none()
-            }
-            _ => false,
+        let Ok(target) = Url::parse(target) else {
+            return false;
+        };
+        if !target.username().is_empty() || target.password().is_some() {
+            return false;
         }
+        [Some(self.entry.as_str()), self.companion.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| Url::parse(entry).ok())
+            .any(|entry| target.origin() == entry.origin())
     }
 }
+
+fn loopback(url: &Url) -> bool {
+    matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,6 +87,28 @@ mod tests {
         let m = Manifest::parse(YUZU).unwrap();
         assert!(m.allows_navigation("http://127.0.0.1:4302/game"));
         assert!(!m.allows_navigation("https://example.com"));
+    }
+    #[test]
+    fn companion_opens_only_the_explicit_origin() {
+        let input = format!("{YUZU}\ncompanion = \"http://127.0.0.1:8446/\"");
+        let m = Manifest::parse(&input).unwrap();
+        assert!(m.allows_navigation("http://127.0.0.1:8446/player"));
+        for denied in [
+            "http://127.0.0.1:8447/",
+            "http://localhost:8446/",
+            "https://127.0.0.1:8446/",
+            "http://user@127.0.0.1:8446/",
+            "http://127.0.0.1.example.com:8446/",
+        ] {
+            assert!(!m.allows_navigation(denied), "{denied}");
+        }
+        for invalid in [
+            "https://example.com",
+            "http://127.0.0.1:8446/play",
+            "http://user@127.0.0.1:8446/",
+        ] {
+            assert!(Manifest::parse(&input.replace("http://127.0.0.1:8446/", invalid)).is_err());
+        }
     }
     #[test]
     fn unsafe_entries() {
