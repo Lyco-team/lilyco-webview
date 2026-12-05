@@ -17,7 +17,7 @@ class KernelService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!running.compareAndSet(false, true)) return START_NOT_STICKY
-        val root = File(filesDir, "yuzu")
+        val root = YuzuInstaller.root(this)
         val game = intent?.getStringExtra("game") ?: run { stopSelf(startId); return START_NOT_STICKY }
         if (!game.matches(Regex("[a-f0-9-]{36}"))) { stopSelf(startId); return START_NOT_STICKY }
         val gameData = File(filesDir, "games/$game/data")
@@ -25,7 +25,7 @@ class KernelService : Service() {
         Thread {
             try {
                 Diagnostics.record(this,"Kernel","启动原生内核")
-                val code = runKernel(File(root, "libyuzu_server.so").absolutePath,
+                val code = runKernel(File(root, ModuleCatalog.yuzu.library).absolutePath,
                     gameData.absolutePath, File(root, "web").absolutePath, 4302)
                 Diagnostics.record(this,"Kernel","原生内核退出码：$code")
             } catch (e: Exception) {

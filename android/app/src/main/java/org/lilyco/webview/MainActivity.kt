@@ -92,6 +92,22 @@ class MainActivity : ComponentActivity() {
    }
   }
   val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), onResult=importFiles)
+  val moduleImporter=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+   if(uri!=null) {
+    yuzuBusy=true; yuzuMessage=""
+    Thread {
+     val result=runCatching {
+      requireNotNull(contentResolver.openInputStream(uri)) { "无法打开模块包" }.use {
+       YuzuInstaller.install(this@MainActivity,it)
+      }
+     }
+     runOnUiThread {
+      yuzuBusy=false; yuzuInstalled=YuzuInstaller.installed(this@MainActivity)
+      yuzuMessage=result.exceptionOrNull()?.message ?: "离线模块安装完成"
+     }
+    }.start()
+   }
+  }
   var showLocalFiles by remember { mutableStateOf(false) }
   val storageRoot=android.os.Environment.getExternalStorageDirectory().canonicalFile
   var localDirectory by remember { mutableStateOf(storageRoot) }
@@ -121,7 +137,9 @@ class MainActivity : ComponentActivity() {
     if("Yuzu Engine".contains(query,true)) item {
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)
-      Text("Android ARM64 · GitHub Release · 2.3 MB")
+      Text("本机渲染模块 · Android ARM64 · 2.3 MB")
+      Text("安装后离线运行 · 无需电脑、Waydroid 或局域网")
+      if(!yuzuInstalled) OutlinedButton(enabled=!yuzuBusy,onClick={moduleImporter.launch(arrayOf("*/*"))}) { Text("导入离线模块包") }
       if(yuzuMessage.isNotEmpty()) Text(yuzuMessage)
       TextButton(onClick={showLogs=true}) { Text("诊断与日志") }
       if(showLogs) {
@@ -191,7 +209,7 @@ class MainActivity : ComponentActivity() {
       }) { Text(if(yuzuBusy) "处理中…" else if(yuzuInstalled) "启动" else "下载") }
      } }
     }
-    if(apps.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("添加 HTTPS 或本机 HTTP 应用，随时启动。")}} }
+    if(apps.isEmpty()) item(span={GridItemSpan(maxLineSpan)}) { ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(24.dp)){Text("你的应用库",style=MaterialTheme.typography.titleLarge);Text("安装本地渲染模块，或添加独立的 HTTPS / 本机 HTTP 应用。")}} }
     items(apps.filter { it.name.contains(query,true)||it.id.contains(query,true) },key={it.id}) { app ->
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
       Text(app.name,style=MaterialTheme.typography.titleLarge)
