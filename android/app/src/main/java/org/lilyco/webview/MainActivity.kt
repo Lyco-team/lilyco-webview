@@ -29,12 +29,20 @@ class MainActivity : ComponentActivity() {
   @JvmStatic external fun validate(manifest: String): Boolean
   @JvmStatic external fun allows(manifest: String, target: String): Boolean
  }
- data class App(val id:String,val name:String,val url:String) {
-  fun manifest() = "id = ${JSONObject.quote(id)}\nname = ${JSONObject.quote(name).replace("\\/","/")}\nentry = ${JSONObject.quote(url).replace("\\/","/")}\nwidth = 1280\nheight = 800\n"
+ data class App(val id: String, val name: String, val url: String, val companion: String = "") {
+  private fun quote(value: String) = JSONObject.quote(value).replace("\\/", "/")
+  fun manifest() = buildString {
+   appendLine("id = ${quote(id)}")
+   appendLine("name = ${quote(name)}")
+   appendLine("entry = ${quote(url)}")
+   appendLine("width = 1280")
+   appendLine("height = 800")
+   if (companion.isNotEmpty()) appendLine("companion = ${quote(companion)}")
+  }
  }
  private val registry by lazy { getSharedPreferences("apps", MODE_PRIVATE) }
  private fun entries() = registry.all.mapNotNull { (id,v) ->
-  runCatching { JSONObject(v as String).let { App(id,it.getString("name"),it.getString("url")) } }.getOrNull()
+  runCatching { JSONObject(v as String).let { App(id,it.getString("name"),it.getString("url"),it.optString("companion")) } }.getOrNull()
  }.sortedBy { it.name.lowercase() }
  override fun onCreate(savedInstanceState:Bundle?) {
   super.onCreate(savedInstanceState)
@@ -195,20 +203,22 @@ class MainActivity : ComponentActivity() {
   }
   if(add) {
    var id by rememberSaveable { mutableStateOf("") }; var name by rememberSaveable { mutableStateOf("") }; var url by rememberSaveable { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+   var companion by rememberSaveable { mutableStateOf("") }
    AlertDialog(onDismissRequest={add=false},title={Text("添加应用")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
     OutlinedTextField(name,{name=it},label={Text("应用名称")},singleLine=true)
     OutlinedTextField(id,{id=it},label={Text("应用 ID")},singleLine=true)
     OutlinedTextField(url,{url=it},label={Text("HTTPS / 本机 HTTP")},singleLine=true)
+    OutlinedTextField(companion,{companion=it},label={Text("本机播放器地址（可选）")},singleLine=true)
     if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
    }},confirmButton={TextButton(onClick={
-    val app=App(id.trim(),name.trim(),url.trim())
+    val app=App(id.trim(),name.trim(),url.trim(),companion.trim())
     if(!validate(app.manifest())) error="配置无效：请检查 ID、名称和地址"
     else if(registry.contains(app.id)) error="应用 ID 已存在"
-    else { registry.edit().putString(app.id,JSONObject().put("name",app.name).put("url",app.url).toString()).apply(); apps=entries(); add=false }
+    else { registry.edit().putString(app.id,JSONObject().put("name",app.name).put("url",app.url).put("companion",app.companion).toString()).apply(); apps=entries(); add=false }
    }){Text("添加")}},dismissButton={TextButton(onClick={add=false}){Text("取消")}})
   }
   apps.find { it.id==detailsId }?.let { app ->
-   AlertDialog(onDismissRequest={detailsId=null},title={Text(app.name)},text={Text("ID: ${app.id}\n入口: ${app.url}\n安全策略：同源导航，禁止文件访问")},confirmButton={TextButton(onClick={registry.edit().remove(app.id).apply();apps=entries();detailsId=null}){Text("移除应用",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={detailsId=null}){Text("关闭")}})
+   AlertDialog(onDismissRequest={detailsId=null},title={Text(app.name)},text={Text("ID: ${app.id}\n入口: ${app.url}\n播放器: ${app.companion.ifBlank { "—" }}\n安全策略：只允许已配置的来源，禁止文件访问")},confirmButton={TextButton(onClick={registry.edit().remove(app.id).apply();apps=entries();detailsId=null}){Text("移除应用",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={detailsId=null}){Text("关闭")}})
   }
  }
  @OptIn(ExperimentalMaterial3Api::class)

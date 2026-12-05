@@ -6,8 +6,8 @@ target/debug/lilyco-webview-manager register apps/yuzu.toml
 target/debug/lilyco-webview-manager list
 target/debug/lilyco-webview-manager launch com.lilyco.yuzu
 ```
-Yuzu requires an existing server at 127.0.0.1:4302. No backend is started automatically.
-HTTP is loopback-only; HTTPS remote entries are allowed. Navigation is restricted to the entry origin, popups denied, no privileged JS bridge exposed.
+Yuzu requires a local player server. To launch it from Lilyco Game, start a configured Lilyco Game dashboard and register `apps/lilyco-game.toml`. Adjust `entry` and `companion` to match your dashboard and Yuzu ports. The Android add-app dialog accepts the same optional local player address.
+HTTP is loopback-only; HTTPS remote entries are allowed. Navigation is restricted to the entry origin and an optional explicitly configured companion loopback origin. Popups are denied and pages use distinct origins.
 Desktop targets: Linux, Windows, macOS (CI build matrix). Android, iOS, HarmonyOS, C ABI, signed packages, backend supervision and graphical manager are not implemented yet.
 
 ## Android
