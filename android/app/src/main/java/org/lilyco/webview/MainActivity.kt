@@ -40,6 +40,11 @@ class MainActivity : ComponentActivity() {
    if (companion.isNotEmpty()) appendLine("companion = ${quote(companion)}")
   }
  }
+ private var rgssState by mutableStateOf(Rgss3Module.Status.MISSING)
+ override fun onResume() {
+  super.onResume()
+  rgssState=Rgss3Module.status(this)
+ }
  private val registry by lazy { getSharedPreferences("apps", MODE_PRIVATE) }
  private fun entries() = registry.all.mapNotNull { (id,v) ->
   runCatching { JSONObject(v as String).let { App(id,it.getString("name"),it.getString("url"),it.optString("companion")) } }.getOrNull()
@@ -60,6 +65,35 @@ class MainActivity : ComponentActivity() {
   var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
   var query by rememberSaveable { mutableStateOf("") }
   var add by rememberSaveable { mutableStateOf(false) }
+  var rgssBusy by remember { mutableStateOf(false) }
+  var rgssMessage by remember { mutableStateOf("") }
+  val prepareRgss: (android.net.Uri?) -> Unit = { uri ->
+   rgssBusy=true; rgssMessage=""
+   Thread {
+    val result=runCatching {
+     if(uri==null) Rgss3Module.prepare(this@MainActivity)
+     else requireNotNull(contentResolver.openInputStream(uri)) { "无法读取 APK" }.use {
+      Rgss3Module.prepare(this@MainActivity,it)
+     }
+    }
+    runOnUiThread {
+     rgssBusy=false
+     result.onSuccess { file ->
+      runCatching { startActivity(Rgss3Module.installIntent(this@MainActivity,file)) }
+       .onFailure { rgssMessage=it.message ?: "安装器启动失败" }
+     }.onFailure { rgssMessage=it.message ?: "模块下载失败" }
+    }
+   }.start()
+  }
+  val rgssPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) prepareRgss(uri) }
+  val requestRgssPermission: () -> Boolean = {
+   if(Rgss3Module.canInstall(this@MainActivity)) true
+   else {
+    runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+packageName))) }
+     .onFailure { rgssMessage=it.message ?: "无法打开安装授权" }
+    false
+   }
+  }
   var yuzuInstalled by remember { mutableStateOf(YuzuInstaller.installed(this)) }
   var activeModule by remember { mutableStateOf(YuzuInstaller.activeVersion(this)) }
   var yuzuBusy by remember { mutableStateOf(false) }
@@ -136,6 +170,36 @@ class MainActivity : ComponentActivity() {
    LazyVerticalGrid(columns=GridCells.Adaptive(LilycoLayout.layout_cardMin),modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=LilycoLayout.spacing_medium),verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=100.dp)) {
     item(span={GridItemSpan(maxLineSpan)}) { Column { Text("应用中心",style=MaterialTheme.typography.headlineMedium); Text("${apps.size} 个已注册应用 · 原生 WebView",color=MaterialTheme.colorScheme.onSurfaceVariant) } }
     item(span={GridItemSpan(maxLineSpan)}) { OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("搜索应用")},singleLine=true) }
+    if(listOf("RGSS3","RPG Maker","Black Souls","mkxp-z","Lilyco Game").any { it.contains(query,true) }) item {
+     ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+      Text("RGSS3 · RPG Maker",style=MaterialTheme.typography.titleLarge)
+      Text("Black Souls I / II · mkxp-z 原生 GPU")
+      Text("独立本机运行模块 · 不需要电脑或局域网")
+      val asset=Rgss3Module.asset()
+      Text(if(asset==null) "当前架构不支持" else "v0.5.3 · "+asset.abi+" · "+(asset.size/1000000)+" MB")
+      when(rgssState) {
+       Rgss3Module.Status.TRUSTED -> {
+        Text("已安装 · 签名验证通过")
+        Button(onClick={
+         runCatching { startActivity(Rgss3Module.launchIntent(this@MainActivity)) }
+          .onFailure { rgssMessage=it.message ?: "启动失败" }
+        }) { Text("打开本地游戏库") }
+       }
+       Rgss3Module.Status.SIGNATURE_MISMATCH -> Text("检测到其他签名版本；保留现有应用与存档，不覆盖。")
+       else -> {
+        if(rgssState==Rgss3Module.Status.UPDATE_REQUIRED) Text("已安装旧版本，可更新")
+        Button(enabled=asset!=null && !rgssBusy,onClick={if(requestRgssPermission()) prepareRgss(null)}) {
+         Text(if(rgssBusy) "校验 / 下载中…" else "下载运行模块")
+        }
+        OutlinedButton(enabled=asset!=null && !rgssBusy,onClick={if(requestRgssPermission()) rgssPicker.launch(arrayOf("*/*"))}) {
+         Text("导入离线运行模块")
+        }
+       }
+      }
+      if(rgssMessage.isNotEmpty()) Text(rgssMessage)
+      Text("游戏 ZIP、RTP 和存档由原生模块在设备上管理。",style=MaterialTheme.typography.bodySmall)
+     } }
+    }
     if("Yuzu Engine".contains(query,true)) item {
      ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
       Text("Yuzu Engine",style=MaterialTheme.typography.titleLarge)

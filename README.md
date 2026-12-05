@@ -31,3 +31,16 @@ ABIs are not yet implemented.
 Regression test: `scripts/test-modules.sh /path/to/yuzu-android-arm64-abi1.zip` (JDK and Kotlin compiler required).
 
 For non-destructive side-by-side host testing, use `gradle -p android assembleDebug -PsideBySide` and install the resulting `org.lilyco.webview.test` APK. x86_64 hosts can run the WebView shell but cannot load the current ARM64 Yuzu library, even when the device advertises translated ARM ABIs.
+
+## RGSS3 / RPG Maker native runtime (Android)
+
+The RGSS3 card manages the existing signed Lilyco Game Android v0.5.3
+(mkxp-z) as an independently installed native companion. It chooses the APK
+for the device ABI, pins the release size and SHA-256, verifies the expected
+package and signing certificate, and hands installation to Android's installer
+with user approval. A matching installed runtime can be launched directly.
+No desktop server or LAN connection is required. A conflicting signature is
+reported without uninstalling the existing app or modifying its saves.
+The game library, RTP and saves belong to the companion's Android sandbox.
+This is a native-app handoff, not an in-WebView GPU rendering plugin.
+See [RGSS3 smoke test](docs/RGSS3_LOCAL_MODULE.md).
