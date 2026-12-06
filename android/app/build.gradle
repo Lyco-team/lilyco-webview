@@ -10,14 +10,19 @@ android {
   applicationId 'org.lilyco.webview'
   minSdk 24
   targetSdk 36
-  versionCode 12
-  versionName '0.1.0-alpha.12'
+  testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  versionCode 13
+  versionName '0.1.0-alpha.13'
  }
  buildFeatures { compose true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
+ testImplementation "junit:junit:4.13.2"
+ androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+ androidTestImplementation 'androidx.test:runner:1.6.2'
+ androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
  implementation platform('androidx.compose:compose-bom:2025.10.01')
  implementation 'androidx.activity:activity-compose:1.11.0'
  implementation 'androidx.compose.material3:material3'
