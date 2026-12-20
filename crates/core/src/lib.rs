@@ -8,6 +8,8 @@ pub struct Manifest {
     pub name: String,
     pub entry: String,
     pub companion: Option<String>,
+    #[serde(default)]
+    pub allowed_origins: Vec<String>,
     pub width: u32,
     pub height: u32,
 }
@@ -57,6 +59,19 @@ impl Manifest {
                 return Err("companion must be a distinct loopback HTTP origin".into());
             }
         }
+        for origin in &m.allowed_origins {
+            let target = Url::parse(origin).map_err(|e| e.to_string())?;
+            if target.scheme() != "https"
+                || target.host().is_none()
+                || !target.username().is_empty()
+                || target.password().is_some()
+                || !matches!(target.path(), "" | "/")
+                || target.query().is_some()
+                || target.fragment().is_some()
+            {
+                return Err("allowed_origins entries must be bare HTTPS origins".into());
+            }
+        }
         Ok(m)
     }
     pub fn allows_navigation(&self, target: &str) -> bool {
@@ -69,6 +84,7 @@ impl Manifest {
         [Some(self.entry.as_str()), self.companion.as_deref()]
             .into_iter()
             .flatten()
+            .chain(self.allowed_origins.iter().map(String::as_str))
             .filter_map(|entry| Url::parse(entry).ok())
             .any(|entry| target.origin() == entry.origin())
     }
@@ -123,5 +139,19 @@ mod tests {
     #[test]
     fn traversal() {
         assert!(Manifest::parse(&YUZU.replace("com.lilyco.yuzu", "../bad")).is_err());
+    }
+    #[test]
+    fn allowed_origins_permits_explicit_https_subdomains() {
+        let m = Manifest::parse(include_str!("../../../apps/lilyco42.toml")).unwrap();
+        assert!(m.allows_navigation("https://lilyco42.top/"));
+        assert!(m.allows_navigation("https://moji.lilyco42.top/read/1"));
+        assert!(m.allows_navigation("https://2fa.lilyco42.top/authorize"));
+        assert!(!m.allows_navigation("https://evil.example.com/"));
+        assert!(!m.allows_navigation("http://moji.lilyco42.top/"));
+        let bad = format!(
+            "{}\nallowed_origins = [\"http://insecure.example.com\"]",
+            YUZU
+        );
+        assert!(Manifest::parse(&bad).is_err());
     }
 }
